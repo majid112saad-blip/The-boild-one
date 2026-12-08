@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>The Boiled One - لعبة 3D مع صوتيات</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      overflow: hidden;
+      background: #07080c;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #f3f4f6;
+      touch-action: none;
+    }
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .panel {
+      background: rgba(12, 13, 18, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      backdrop-filter: blur(6px);
+    }
+    .barWrap { min-width: 170px; }
+    .barBg {
+      width: 100%;
+      height: 9px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    #stressBar {
+      width: 0%;
+      height: 100%;
+      background: #dc2626;
+      transition: width 0.08s linear;
+    }
+    #staminaBar {
+      width: 100%;
+      height: 100%;
+      background: #22c55e;
+      transition: width 0.08s linear, background-color 0.2s ease;
+    }
+    #statusBanner {
+      position: fixed;
+      top: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(127, 29, 29, 0.92);
+      border: 1px solid rgba(248, 113, 113, 0.6);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      display: none;
+      z-index: 12;
+      white-space: nowrap;
+    }
+    .fullScreenModal {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 6, 10, 0.92);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      text-align: center;
+      padding: 20px;
+      z-index: 25;
+    }
+    .fullScreenModal h1 { font-size: 30px; color: #f87171; }
+    .fullScreenModal p { max-width: 440px; line-height: 1.7; color: #d1d5db; }
+    .primaryBtn {
+      background: #dc2626;
+      color: #fff;
+      border: none;
+      padding: 13px 28px;
+      border-radius: 12px;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(220, 38, 38, 0.45);
+    }
+    .primaryBtn:hover { background: #b91c1c; }
+    #overlay { display: none; }
+    #controls {
+      position: fixed;
+      bottom: 18px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 54px);
+      grid-template-rows: repeat(2, 54px);
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .actionBtns {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      pointer-events: auto;
+    }
+    .btn {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #fff;
+      border-radius: 14px;
+      font-size: 19px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    .btn:active, .btn.active {
+      background: rgba(56, 189, 248, 0.45);
+      border-color: #38bdf8;
+    }
+    .circleBtn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      font-size: 15px;
+    }
+    #vhsNoise {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.05) 0px,
+        rgba(255, 255, 255, 0.05) 2px,
+        transparent 2px,
+        transparent 5px
+      );
+      z-index: 8;
+    }
+    #redFlash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle, transparent 40%, rgba(220, 38, 38, 0.45) 100%);
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      z-index: 7;
+    }
+  </style>
+</head>
+<body>
+  <div id="vhsNoise"></div>
+  <div id="redFlash"></div>
+
+  <!-- شاشة البداية لتفعيل الصوت -->
+  <div id="startScreen" class="fullScreenModal">
+    <h1>THE BOILED ONE</h1>
+    <p>اجمع 5 عناصر مضيئة وسط الظلام قبل أن يمسك بك. انتبه لعدّاد الستامينا عند الركض، وإذا رآك سيصرخ ويطاردك!</p>
+    <button id="startBtn" class="primaryBtn">ابدأ اللعب (مع الصوت)</button>
+  </div>
+
+  <div id="hud">
+    <div class="panel">العناصر: <span id="collected">0</span> / <span id="goal">5</span></div>
+
+    <div class="panel barWrap">
+      الستامينا (Shift): <span id="staminaPct">100%</span>
+      <div class="barBg"><div id="staminaBar"></div></div>
+    </div>
+
+    <div class="panel barWrap">
+      التوتر: <span id="stressPct">0%</span>
+      <div class="barBg"><div id="stressBar"></div></div>
+    </div>
+
+    <div class="panel">WASD + Shift ركض + Space قفز</div>
+  </div>
+
+  <div id="statusBanner">لقد رآك! اهرب!</div>
+
+  <div id="overlay" class="fullScreenModal">
+    <h1 id="endTitle">انتهت المحاولة</h1>
+    <p id="endDesc">أمسك بك The Boiled One في الظلام.</p>
+    <button id="restartBtn" class="primaryBtn">إعادة المحاولة</button>
+  </div>
+
+  <div id="controls">
+    <div class="dpad">
+      <div></div>
+      <button class="btn" data-key="up">▲</button>
+      <div></div>
+      <button class="btn" data-key="left">◀</button>
+      <button class="btn" data-key="down">▼</button>
+      <button class="btn" data-key="right">▶</button>
+    </div>
+    <div class="actionBtns">
+      <button class="btn circleBtn" id="sprintBtn">ركض</button>
+      <button class="btn circleBtn" id="jumpBtn">قفز</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    // ==========================================
+    // 1. نظام الصوتيات (Web Audio API)
+    // ==========================================
+    let audioCtx = null;
+    let ambientStarted = false;
+    let heartbeatTimer = 0;
+    let lastScreamTime = 0;
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      if (!ambientStarted) {
+        startBackgroundAmbience();
+        ambientStarted = true;
+      }
+    }
+
+    function startBackgroundAmbience() {
+      const now = audioCtx.currentTime;
+
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const masterGain = audioCtx.createGain();
+
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(44, now);
+
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(46.5, now);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(140, now);
+
+      masterGain.gain.setValueAtTime(0.14, now);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+
+      osc1.start();
+      osc2.start();
+    }
+
+    function playHeartbeat(intensity) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(75, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.16);
+
+      const vol = Math.min(0.35, 0.08 + intensity * 0.25);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
+
+    function playMonsterScream() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      if (now - lastScreamTime < 4.5) return;
+      lastScreamTime = now;
+
+      const duration = 1.45;
+
+      const oscA = audioCtx.createOscillator();
+      const oscB = audioCtx.createOscillator();
+      const lfo = audioCtx.createOscillator();
+      const lfoGain = audioCtx.createGain();
+      const distortion = audioCtx.createWaveShaper();
+      const screamGain = audioCtx.createGain();
+
+      oscA.type = 'sawtooth';
+      oscA.frequency.setValueAtTime(620, now);
+      oscA.frequency.exponentialRampToValueAtTime(980, now + 0.25);
+      oscA.frequency.exponentialRampToValueAtTime(380, now + duration);
+
+      oscB.type = 'square';
+      oscB.frequency.setValueAtTime(645, now);
+      oscB.frequency.exponentialRampToValueAtTime(1030, now + 0.25);
+      oscB.frequency.exponentialRampToValueAtTime(340, now + duration);
+
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(28, now);
+      lfoGain.gain.setValueAtTime(55, now);
+      lfo.connect(lfoGain);
+      lfoGain.connect(oscA.frequency);
+      lfoGain.connect(oscB.frequency);
+
+      const curve = new Float32Array(256);
+      for (let i = 0; i < 256; i++) {
+        const x = (i * 2) / 256 - 1;
+        curve[i] = Math.tanh(x * 4);
+      }
+      distortion.curve = curve;
+
+      screamGain.gain.setValueAtTime(0.01, now);
+      screamGain.gain.linearRampToValueAtTime(0.32, now + 0.08);
+      screamGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      oscA.connect(distortion);
+      oscB.connect(distortion);
+      distortion.connect(screamGain);
+      screamGain.connect(audioCtx.destination);
+
+      oscA.start(now);
+      oscB.start(now);
+      lfo.start(now);
+
+      oscA.stop(now + duration);
+      oscB.stop(now + duration);
+      lfo.stop(now + duration);
+    }
+
+    function playCollectSound() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.2);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.23);
+    }
+
+    // ==========================================
+    // 2. إعداد المشهد ثلاثي الأبعاد (Three.js)
+    // ==========================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07080c);
+    scene.fog = new THREE.FogExp2(0x07080c, 0.048);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const ambient = new THREE.AmbientLight(0x6b7280, 0.45);
+    scene.add(ambient);
+
+    const playerLight = new THREE.PointLight(0xfef08a, 2.3, 17);
+    scene.add(playerLight);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(54, 54),
+      new THREE.MeshStandardMaterial({ color: 0x11131a, roughness: 0.9 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const grid = new THREE.GridHelper(54, 27, 0x27272a, 0x18181b);
+    scene.add(grid);
+
+    const pillars = [];
+    const pillarGeo = new THREE.BoxGeometry(1.6, 5, 1.6);
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1b1d26, roughness: 0.8 });
+    [
+      [-8, -8], [8, -8], [-8, 8], [8, 8],
+      [0, -14], [0, 14], [-14, 0], [14, 0]
+    ].forEach(([x, z]) => {
+      const p = new THREE.Mesh(pillarGeo, pillarMat);
+      p.position.set(x, 2.5, z);
+      scene.add(p);
+      pillars.push(p);
+    });
+
+    const player = new THREE.Mesh(
+      new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.45, 0.9, 6, 12) : new THREE.BoxGeometry(0.9, 1.7, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.4 })
+    );
+    player.position.set(0, 0.9, 12);
+    scene.add(player);
+
+    const boiledOne = new THREE.Group();
+    const fleshMat = new THREE.MeshStandardMaterial({
+      color: 0x6b4b3e,
+      roughness: 0.75,
+      emissive: 0x2a0805,
+      emissiveIntensity: 0.45
+    });
+    const needleMat = new THREE.MeshStandardMaterial({
+      color: 0xd6d3d1,
+      roughness: 0.25,
+      metalness: 0.7
+    });
+
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 2.4, 10), fleshMat);
+    torso.position.y = 1.3;
+    boiledOne.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 14), fleshMat);
+    head.scale.set(0.9, 1.25, 0.95);
+    head.position.y = 2.85;
+    boiledOne.add(head);
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffedd5 });
+    const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
+    const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
+    leftEye.position.set(-0.14, 2.9, 0.4);
+    rightEye.position.set(0.14, 2.9, 0.4);
+    boiledOne.add(leftEye, rightEye);
+
+    const needleGeo = new THREE.ConeGeometry(0.035, 0.75, 6);
+    [
+      { pos: [0, 3.45, 0], rot: [0, 0, 0] },
+      { pos: [-0.45, 3.05, 0.1], rot: [0, 0, 0.9] },
+      { pos: [0.45, 3.05, 0.1], rot: [0, 0, -0.9] },
+      { pos: [-0.35, 2.65, -0.2], rot: [0.4, 0, 1.1] },
+      { pos: [0.35, 2.65, -0.2], rot: [0.4, 0, -1.1] },
+      { pos: [0, 1.8, -0.28], rot: [-1.1, 0, 0] }
+    ].forEach(cfg => {
+      const n = new THREE.Mesh(needleGeo, needleMat);
+      n.position.set(...cfg.pos);
+      n.rotation.set(...cfg.rot);
+      boiledOne.add(n);
+    });
+
+    boiledOne.position.set(0, 0, -15);
+    scene.add(boiledOne);
+
+    const goalCount = 5;
+    const collectibles = [];
+    const itemGeo = new THREE.OctahedronGeometry(0.45, 0);
+    const itemMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.7
+    });
+
+    function spawnCollectibles() {
+      collectibles.forEach(c => scene.remove(c));
+      collectibles.length = 0;
+      for (let i = 0; i < goalCount; i++) {
+        const item = new THREE.Mesh(itemGeo, itemMat);
+        item.position.set(
+          (Math.random() - 0.5) * 40,
+          0.9,
+          (Math.random() - 0.5) * 40
+        );
+        scene.add(item);
+        collectibles.push(item);
+      }
+    }
+    spawnCollectibles();
+
+    const input = { up: false, down: false, left: false, right: false, sprint: false };
+    let velocityY = 0;
+    let isGrounded = true;
+    let collectedCount = 0;
+    let stress = 0;
+    let stamina = 100;
+    let exhausted = false;
+    let freezeTimer = 0;
+    let gameStarted = false;
+    let gameOver = false;
+    let monsterSpottedPlayer = false;
+
+    const collectedEl = document.getElementById('collected');
+    const goalEl = document.getElementById('goal');
+    const staminaPctEl = document.getElementById('staminaPct');
+    const staminaBarEl = document.getElementById('staminaBar');
+    const stressPctEl = document.getElementById('stressPct');
+    const stressBarEl = document.getElementById('stressBar');
+    const statusBanner = document.getElementById('statusBanner');
+    const vhsNoise = document.getElementById('vhsNoise');
+    const redFlash = document.getElementById('redFlash');
+    const startScreen = document.getElementById('startScreen');
+    const overlay = document.getElementById('overlay');
+    const endTitle = document.getElementById('endTitle');
+    const endDesc = document.getElementById('endDesc');
+    const sprintBtn = document.getElementById('sprintBtn');
+    goalEl.textContent = goalCount;
+
+    document.getElementById('startBtn').addEventListener('click', () => {
+      initAudio();
+      startScreen.style.display = 'none';
+      gameStarted = true;
+    });
+
+    function jump() {
+      if (gameStarted && isGrounded && freezeTimer <= 0 && !gameOver) {
+        velocityY = 0.22;
+        isGrounded = false;
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') input.up = true;
+      if (k === 's' || e.key === 'ArrowDown') input.down = true;
+      if (k === 'a' || e.key === 'ArrowLeft') input.left = true;
+      if (k === 'd' || e.key === 'ArrowRight') input.right = true;
+      if (e.key === 'Shift') input.sprint = true;
+      if (e.code === 'Space') jump();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') input.up = false;
+      if (k === 's' || e.key === 'ArrowDown') input.down = false;
+      if (k === 'a' || e.key === 'ArrowLeft') input.left = false;
+      if (k === 'd' || e.key === 'ArrowRight') input.right = false;
+      if (e.key === 'Shift') input.sprint = false;
+    });
+
+    document.querySelectorAll('[data-key]').forEach((btn) => {
+      const dir = btn.dataset.key;
+      btn.addEventListener('pointerdown', () => input[dir] = true);
+      btn.addEventListener('pointerup', () => input[dir] = false);
+      btn.addEventListener('pointerleave', () => input[dir] = false);
+    });
+
+    sprintBtn.addEventListener('pointerdown', () => {
+      input.sprint = true;
+      sprintBtn.classList.add('active');
+    });
+    const stopSprintTouch = () => {
+      input.sprint = false;
+      sprintBtn.classList.remove('active');
+    };
+    sprintBtn.addEventListener('pointerup', stopSprintTouch);
+    sprintBtn.addEventListener('pointerleave', stopSprintTouch);
+
+    document.getElementById('jumpBtn').addEventListener('pointerdown', jump);
+
+    function endGame(won, title, desc) {
+      gameOver = true;
+      endTitle.textContent = title;
+      endTitle.style.color = won ? '#4ade80' : '#f87171';
+      endDesc.textContent = desc;
+      overlay.style.display = 'flex';
+    }
+
+    document.getElementById('restartBtn').addEventListener('click', () => {
+      initAudio();
+      player.position.set(0, 0.9, 12);
+      boiledOne.position.set(0, 0, -15);
+      velocityY = 0;
+      isGrounded = true;
+      collectedCount = 0;
+      stress = 0;
+      stamina = 100;
+      exhausted = false;
+      freezeTimer = 0;
+      monsterSpottedPlayer = false;
+      gameOver = false;
+      collectedEl.textContent = '0';
+      statusBanner.style.display = 'none';
+      redFlash.style.opacity = '0';
+      overlay.style.display = 'none';
+      spawnCollectibles();
+    });
+
+    function hasLineOfSight(fromPos, toPos) {
+      const dir = new THREE.Vector3().subVectors(toPos, fromPos);
+      const dist = dir.length();
+      dir.normalize();
+      const raycaster = new THREE.Raycaster(
+        new THREE.Vector3(fromPos.x, 1.5, fromPos.z),
+        new THREE.Vector3(dir.x, 0, dir.z),
+        0,
+        dist
+      );
+      const hits = raycaster.intersectObjects(pillars);
+      return hits.length === 0;
+    }
+
+    const walkSpeed = 0.14;
+    const sprintSpeed = 0.25;
+    const tiredSpeed = 0.10;
+    const bounds = 24;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (!gameStarted || gameOver) {
+        renderer.render(scene, camera);
+        return;
+      }
+
+      let moveX = 0;
+      let moveZ = 0;
+      if (input.up) moveZ -= 1;
+      if (input.down) moveZ += 1;
+      if (input.left) moveX -= 1;
+      if (input.right) moveX += 1;
+      const isMoving = moveX !== 0 || moveZ !== 0;
+
+      const canSprint = input.sprint && isMoving && !exhausted && stamina > 0 && freezeTimer <= 0;
+      if (canSprint) {
+        stamina = Math.max(0, stamina - 0.55);
+        if (stamina === 0) exhausted = true;
+      } else {
+        const regenRate = isMoving ? 0.22 : 0.42;
+        stamina = Math.min(100, stamina + regenRate);
+        if (exhausted && stamina >= 30) exhausted = false;
+      }
+
+      const staminaRounded = Math.round(stamina);
+      staminaPctEl.textContent = exhausted ? `${staminaRounded}% (مرهق)` : `${staminaRounded}%`;
+      staminaBarEl.style.width = `${staminaRounded}%`;
+      staminaBarEl.style.backgroundColor = exhausted ? '#f59e0b' : (canSprint ? '#38bdf8' : '#22c55e');
+
+      if (freezeTimer > 0) {
+        freezeTimer -= 1 / 60;
+      } else if (isMoving) {
+        const len = Math.hypot(moveX, moveZ);
+        moveX /= len;
+        moveZ /= len;
+        const currentSpeed = canSprint ? sprintSpeed : (exhausted ? tiredSpeed : walkSpeed);
+        player.position.x += moveX * currentSpeed;
+        player.position.z += moveZ * currentSpeed;
+        player.rotation.y = Math.atan2(moveX, moveZ);
+      }
+
+      player.position.x = Math.max(-bounds, Math.min(bounds, player.position.x));
+      player.position.z = Math.max(-bounds, Math.min(bounds, player.position.z));
+
+      player.position.y += velocityY;
+      if (player.position.y > 0.9) {
+        velocityY -= 0.011;
+      } else {
+        player.position.y = 0.9;
+        velocityY = 0;
+        isGrounded = true;
+      }
+
+      playerLight.position.set(player.position.x, player.position.y + 2.2, player.position.z);
+
+      const toPlayer = new THREE.Vector3().subVectors(player.position, boiledOne.position);
+      toPlayer.y = 0;
+      const dist = toPlayer.length();
+      const canSeePlayer = dist < 16 && hasLineOfSight(boiledOne.position, player.position);
+
+      if (canSeePlayer) {
+        if (!monsterSpottedPlayer) {
+          playMonsterScream();
+          monsterSpottedPlayer = true;
+        }
+        statusBanner.textContent = freezeTimer > 0 ? 'أنت مجمّد من الرعب!' : 'لقد رآك ويصرخ! اهرب!';
+        statusBanner.style.display = 'block';
+        redFlash.style.opacity = '0.75';
+      } else {
+        monsterSpottedPlayer = false;
+        if (freezeTimer <= 0) statusBanner.style.display = 'none';
+        redFlash.style.opacity = '0';
+      }
+
+      if (dist > 0.01) {
+        toPlayer.normalize();
+        const baseSpeed = canSeePlayer ? 0.115 : 0.062;
+        const stalkSpeed = baseSpeed + collectedCount * 0.007;
+        boiledOne.position.x += toPlayer.x * stalkSpeed;
+        boiledOne.position.z += toPlayer.z * stalkSpeed;
+        boiledOne.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
+      }
+
+      const shakeAmp = canSeePlayer ? 0.045 : 0.012;
+      boiledOne.position.x += Math.sin(Date.now() * 0.05) * shakeAmp;
+      head.rotation.z = Math.sin(Date.now() * 0.04) * (canSeePlayer ? 0.28 : 0.05);
+      torso.rotation.z = Math.sin(Date.now() * 0.008) * 0.07;
+
+      const danger = Math.max(0, 1 - dist / 20);
+      heartbeatTimer += 1 / 60;
+      const beatInterval = Math.max(0.32, 1.1 - danger * 0.75);
+      if (heartbeatTimer >= beatInterval && danger > 0.1) {
+        playHeartbeat(danger);
+        heartbeatTimer = 0;
+      }
+
+      const playerForward = new THREE.Vector3(Math.sin(player.rotation.y), 0, Math.cos(player.rotation.y));
+      const monsterDir = new THREE.Vector3().subVectors(boiledOne.position, player.position);
+      monsterDir.y = 0;
+      monsterDir.normalize();
+      const facingMonster = playerForward.dot(monsterDir) > 0.55 && canSeePlayer;
+
+      if (facingMonster || dist < 6) {
+        stress = Math.min(100, stress + (dist < 6 ? 0.95 : 0.55));
+      } else {
+        stress = Math.max(0, stress - 0.35);
+      }
+
+      if (stress >= 100 && freezeTimer <= 0) {
+        freezeTimer = 1.5;
+        stress = 45;
+      }
+
+      const pct = Math.round(stress);
+      stressPctEl.textContent = pct + '%';
+      stressBarEl.style.width = pct + '%';
+      vhsNoise.style.opacity = Math.min(0.7, stress / 130);
+
+      for (let i = collectibles.length - 1; i >= 0; i--) {
+        const item = collectibles[i];
+        item.rotation.y += 0.04;
+        item.position.y = 0.9 + Math.sin(Date.now() * 0.005 + i) * 0.14;
+
+        if (player.position.distanceTo(item.position) < 1.35) {
+          playCollectSound();
+          scene.remove(item);
+          collectibles.splice(i, 1);
+          collectedCount += 1;
+          collectedEl.textContent = collectedCount;
+
+          if (collectedCount >= goalCount) {
+            endGame(true, 'نجوت من الظلام!', 'جمعت كل العناصر قبل أن يمسك بك The Boiled One.');
+            return;
+          }
+        }
+      }
+
+      if (dist < 1.35) {
+        playMonsterScream();
+        endGame(false, 'أمسك بك The Boiled One', 'لم تستطع الهروب من صراخه في الظلام.');
+        return;
+      }
+
+      const camShake = canSeePlayer ? (Math.random() - 0.5) * 0.14 : 0;
+      const camOffsetY = canSprint ? 6.1 : 5.8;
+      const camOffsetZ = canSprint ? 9.8 : 9.2;
+      camera.position.lerp(
+        new THREE.Vector3(player.position.x + camShake, player.position.y + camOffsetY + camShake, player.position.z + camOffsetZ),
+        0.1
+      );
+      camera.lookAt(player.position.x, player.position.y + 1.1, player.position.z);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
